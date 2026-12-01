@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Search Jobs</title>
+    <style>
+        :root { --bg: #0f1419; --surface: #1a2332; --text: #e7ecf3; --muted: #8b9bb4; --accent: #3d8bfd; --err: #f07178; }
+        * { box-sizing: border-box; }
+        body { margin: 0; min-height: 100vh; font-family: "Segoe UI", system-ui, sans-serif; background: radial-gradient(ellipse at top, #1a2a40, var(--bg)); color: var(--text); display: grid; place-items: center; padding: 1.5rem; }
+        main { width: min(560px, 100%); background: var(--surface); padding: 2rem; border-radius: 12px; border: 1px solid #2a3548; }
+        h1 { margin: 0 0 .25rem; font-size: 1.5rem; font-weight: 600; }
+        p.sub { margin: 0 0 1.25rem; color: var(--muted); font-size: .9rem; }
+        nav { margin-bottom: 1.25rem; }
+        nav a { color: var(--accent); text-decoration: none; font-size: .9rem; }
+        textarea { width: 100%; resize: vertical; min-height: 120px; padding: .75rem; border-radius: 8px; border: 1px solid #2a3548; background: #121a26; color: var(--text); font: inherit; }
+        textarea:focus { outline: 2px solid var(--accent); border-color: transparent; }
+        button { margin-top: .75rem; width: 100%; padding: .7rem 1rem; border: 0; border-radius: 8px; background: var(--accent); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+        button:hover { filter: brightness(1.08); }
+        .error { margin-top: 1rem; color: var(--err); }
+        .result { margin-top: 1.25rem; padding: 1rem; background: #121a26; border-radius: 8px; overflow-x: auto; }
+        .result h2 { margin: 0 0 .5rem; font-size: 1rem; color: var(--muted); }
+        pre { margin: 0; white-space: pre-wrap; word-break: break-word; font-size: .85rem; }
+    </style>
+</head>
+<body>
+    <main>
+        <nav><a href="{% url 'results' %}">View results →</a></nav>
+        <h1>Search jobs</h1>
+        <p class="sub">Describe the role you want. We'll scrape and summarize matches.</p>
+        <form method="POST">
+            {% csrf_token %}
+            <textarea name="prompt" rows="4" placeholder="e.g. remote Python backend roles in Europe…">{{ prompt }}</textarea>
+            <button type="submit">Search</button>
+        </form>
+        {% if error %}
+        <p class="error"><strong>Error:</strong> {{ error }}</p>
+        {% endif %}
+        {% if result %}
+        <div class="result">
+            <h2>Agent response</h2>
+            <pre>{{ result }}</pre>
+        </div>
+        {% endif %}
+    </main>
+</body>
+</html>

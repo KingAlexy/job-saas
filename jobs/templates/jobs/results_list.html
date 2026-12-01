@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Results</title>
+    <style>
+        :root { --bg: #0f1419; --surface: #1a2332; --text: #e7ecf3; --muted: #8b9bb4; --accent: #3d8bfd; --ok: #7fd99a; --warn: #e6c07b; }
+        * { box-sizing: border-box; }
+        body { margin: 0; min-height: 100vh; font-family: "Segoe UI", system-ui, sans-serif; background: radial-gradient(ellipse at top, #1a2a40, var(--bg)); color: var(--text); padding: 2rem 1.25rem; }
+        .wrap { width: min(720px, 100%); margin: 0 auto; }
+        h1 { margin: 0 0 .25rem; font-size: 1.5rem; font-weight: 600; }
+        .sub { margin: 0 0 1.25rem; color: var(--muted); font-size: .9rem; }
+        nav { margin-bottom: 1.25rem; }
+        nav a { color: var(--accent); text-decoration: none; font-size: .9rem; }
+        .empty { color: var(--muted); padding: 2rem; text-align: center; background: var(--surface); border-radius: 12px; border: 1px solid #2a3548; }
+        article { background: var(--surface); border: 1px solid #2a3548; border-radius: 12px; padding: 1.25rem; margin-bottom: 1rem; }
+        article h2 { margin: 0 0 .35rem; font-size: 1.1rem; }
+        .meta { display: flex; flex-wrap: wrap; gap: .5rem 1rem; margin-bottom: .75rem; color: var(--muted); font-size: .85rem; }
+        .badge { display: inline-block; padding: .15rem .5rem; border-radius: 999px; font-size: .75rem; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
+        .badge.ready { background: #1a3a28; color: var(--ok); }
+        .badge.pending, .badge.processing { background: #3a3220; color: var(--warn); }
+        .prompt { margin: 0 0 1rem; color: var(--muted); font-size: .9rem; white-space: pre-wrap; }
+        ul { list-style: none; margin: 0; padding: 0; }
+        li { padding: .75rem 0; border-top: 1px solid #2a3548; }
+        li a { color: var(--accent); text-decoration: none; font-weight: 600; }
+        li a:hover { text-decoration: underline; }
+        .job-meta { margin-top: .25rem; color: var(--muted); font-size: .8rem; }
+        .summary { margin: .35rem 0 0; font-size: .9rem; }
+    </style>
+</head>
+<body>
+    <div class="wrap">
+        <nav><a href="{% url 'search' %}">← New search</a></nav>
+        <h1>Your results</h1>
+        <p class="sub">Searches and job listings for your account.</p>
+
+        {% if not results %}
+        <p class="empty">No searches yet. <a href="{% url 'search' %}">Start one</a>.</p>
+        {% endif %}
+
+        {% for item in results %}
+        <article>
+            <h2>{{ item.result.title }}</h2>
+            <div class="meta">
+                <span class="badge {{ item.result.status }}">{{ item.result.status }}</span>
+                <span>Snapshots: {{ item.ready_snapshots }}/{{ item.total_snapshots }}</span>
+            </div>
+            <p class="prompt">{{ item.result.prompt }}</p>
+            {% if item.job_listings %}
+            <ul>
+                {% for job in item.job_listings %}
+                <li>
+                    <a href="{{ job.job_url }}" target="_blank" rel="noopener">{{ job.title }}</a>
+                    <div class="job-meta">
+                        {% if job.job_type %}{{ job.job_type }} · {% endif %}
+                        {% if job.level %}{{ job.level }} · {% endif %}
+                        {% if job.salary %}{{ job.salary }} · {% endif %}
+                        {% if job.posted %}{{ job.posted }}{% endif %}
+                    </div>
+                    {% if job.summary %}<p class="summary">{{ job.summary }}</p>{% endif %}
+                </li>
+                {% endfor %}
+            </ul>
+            {% else %}
+            <p class="job-meta">No job listings yet.</p>
+            {% endif %}
+        </article>
+        {% endfor %}
+    </div>
+</body>
+</html>
