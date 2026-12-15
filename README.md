@@ -5,15 +5,15 @@ A Django web application that uses a LangChain tool-calling agent with Google Ge
 ## How It Works
 
 1. **Search & Agent Orchestration (`jobs/views.py`, `jobs/services.py`):** Authenticated users submit a job search prompt on `/search`, creating a `pending` `LLMResult` record and invoking `search_jobs_with_agent` with `google_genai:gemini-3.5-flash-lite` and LinkedIn/Glassdoor scraping tools (`search_jobs_on_linkedin`, `search_jobs_on_glassdoor`).
-2. **Snapshot Readiness & Background Summarization (`jobs/views.py`, `jobs/tasks.py`):** On `/results`, snapshot readiness is checked via Bright Data's progress endpoint (`is_ready`). Once snapshots are ready, `process_snapshot_and_summarize` runs in a Celery worker to fetch snapshot JSON (`get_data`), extract structured listings using the Pydantic `JobListings` schema (`jobs/llm_schemas.py`), and save `JobListings` records while updating `LLMResult.status` (`pending` -> `processing` -> `ready` or `failed`)[cite: 14].
-3. **Authentication & Account Views (`accounts/`):** Supports user signup, login, logout, and a login-protected profile page under `/auth/`[cite: 14].
+2. **Snapshot Readiness & Background Summarization (`jobs/views.py`, `jobs/tasks.py`):** On `/results`, snapshot readiness is checked via Bright Data's progress endpoint (`is_ready`). Once snapshots are ready, `process_snapshot_and_summarize` runs in a Celery worker to fetch snapshot JSON (`get_data`), extract structured listings using the Pydantic `JobListings` schema (`jobs/llm_schemas.py`), and save `JobListings` records while updating `LLMResult.status` (`pending` -> `processing` -> `ready` or `failed`).
+3. **Authentication & Account Views (`accounts/`):** Supports user signup, login, logout, and a login-protected profile page under `/auth/`.
 
 ## Tech Stack
 
-- **Backend & Web:** Python, Django (`accounts`, `core`, `jobs`)[cite: 14]
-- **AI & Structured Output:** LangChain (`create_agent`, `init_chat_model`), `google_genai:gemini-3.5-flash-lite`, Pydantic[cite: 14]
-- **Job Data & Async Queue:** Bright Data Datasets API, Celery, Redis[cite: 14]
-- **Database:** SQLite (`db.sqlite3` via Django ORM)[cite: 14]
+- **Backend & Web:** Python, Django (`accounts`, `core`, `jobs`)
+- **AI & Structured Output:** LangChain (`create_agent`, `init_chat_model`), `google_genai:gemini-3.5-flash-lite`, Pydantic
+- **Job Data & Async Queue:** Bright Data Datasets API, Celery, Redis
+- **Database:** SQLite (`db.sqlite3` via Django ORM)
 
 ## Project Structure
 
