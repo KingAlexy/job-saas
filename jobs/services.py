@@ -212,7 +212,7 @@ def _is_truthy(val: str | None) -> bool:
 
 
 def get_llm():
-    """Return the configured chat model, gating local Ollama behind USE_LOACL_OLLAMA."""
+    """Return the configured chat model, gating local Ollama behind USE_LOCAL_OLLAMA."""
     use_local_ollama = _is_truthy(os.getenv("USE_LOCAL_OLLAMA", "false"))
     provider = os.getenv("LLM_PROVIDER", "gemini").strip().lower()
 
