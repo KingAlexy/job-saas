@@ -27,6 +27,14 @@
         li a:hover { text-decoration: underline; }
         .job-meta { margin-top: .25rem; color: var(--muted); font-size: .8rem; }
         .summary { margin: .35rem 0 0; font-size: .9rem; }
+        .skeleton-line {
+        height: 12px;
+        border-radius: 6px;
+        background: #2a3548;
+        margin: .45rem 0;
+        opacity: .7;
+    }
+    .skeleton-line.short { width: 65%; }
     </style>
 </head>
 <body>
@@ -43,9 +51,18 @@
         <article>
             <h2>{{ item.result.title }}</h2>
             <div class="meta">
+                {% if item.total_snapshots > 0 and item.result.status != 'ready' and item.result.status != 'failed' %}
+                <span class="badge {{ item.result.status }}" data-active-poll="1">{{ item.result.status }}</span>
+                {% else %}
                 <span class="badge {{ item.result.status }}">{{ item.result.status }}</span>
+                {% endif %}
                 <span>Snapshots: {{ item.ready_snapshots }}/{{ item.total_snapshots }}</span>
             </div>
+            {% if item.result.status == 'pending' or item.result.status == 'processing' %}
+                <p class="job-meta">Searching and summarizing jobs in the background... updates automatically every 5s.</p>
+                <div class="skeleton-line"></div>
+                <div class="skeleton-line short"></div>
+            {% endif %}
             <p class="prompt">{{ item.result.prompt }}</p>
             {% if item.job_listings %}
             <ul>
@@ -69,4 +86,37 @@
         {% endfor %}
     </div>
 </body>
+<script>
+(function () {
+    const hasPending = () =>
+      document.querySelectorAll('[data-active-poll="1"]').length > 0;
+
+    if (!hasPending()) return;
+
+    const timer = setInterval(async () => {
+      try {
+        const res = await fetch(window.location.href, {
+          headers: { "X-Requested-With": "XMLHttpRequest" },
+          cache: "no-store",
+        });
+        if (!res.ok) return;
+
+        const html = await res.text();
+        const doc = new DOMParser().parseFromString(html, "text/html");
+        const nextWrap = doc.querySelector(".wrap");
+        const currentWrap = document.querySelector(".wrap");
+
+        if (currentWrap && nextWrap) {
+          currentWrap.innerHTML = nextWrap.innerHTML;
+        }
+
+        if (!hasPending()) {
+          clearInterval(timer);
+        }
+      } catch (err) {
+        console.error("Results refresh error:", err);
+      }
+    }, 5000);
+  })();
+</script>
 </html>

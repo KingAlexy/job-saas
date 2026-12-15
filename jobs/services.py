@@ -1,5 +1,7 @@
 import os
 from typing import Optional
+from langchain_google_genai import ChatGoogleGenerativeAI
+from langchain_ollama import ChatOllama
 
 import requests
 from langchain.agents import create_agent
@@ -60,30 +62,31 @@ def _normalize_remote(remote: Optional[str]) -> Optional[str]:
     return REMOTE_MAP.get(cleaned)
 
 
-@tool(
-    "search_jobs_linkedin",
-    description=(
-        "Search for jobs on LinkedIn by multiple parameters. Return snapshot_id. "
-        "Use the llm_result_id to attach the snapshot to the LLM result object. "
-        "For country always use proper country codes (e.g., DE, FR, IT, AT etc.)."
-    ),
-)
+@tool(parse_docstring=True)
 def search_jobs_on_linkedin(
     llm_result_id: int,
-    location: str,
     keyword: str,
-    country: str,
+    location: str = "",
+    country: str = "",
     experience_level: Optional[str] = None,
     job_type: Optional[str] = None,
     company: Optional[str] = None,
     remote: Optional[str] = None,
     location_radius: Optional[str] = None,
     time_range: str = "Past month",
-):
+) -> str:
+    """Search LinkedIn jobs by role/skills keyword and geographic location.
+
+    Args:
+        llm_result_id: ID of the LLMResult record tracking this search.
+        keyword: Job title, role, or skills ONLY (e.g., "frontend developer"). Never put a city or country name here.
+        location: City, state, or country ONLY (e.g., "Uyo, Nigeria", "Remote").
+        country: 2-letter ISO country code (e.g., "NG", "US", "GB").
+    """
     url = "https://api.brightdata.com/datasets/v3/trigger"
 
     headers = {
-        "Authorization": f"Bearer {os.getenv('BRIGHT_API_KEY')}",
+        "Authorization": f"Bearer {_get_brightdata_key()}",
         "Content-Type": "application/json",
     }
 
@@ -134,24 +137,28 @@ def search_jobs_on_linkedin(
     return "Successfully created Snapshot, Gambatte!"
 
 
-@tool(
-    "search_jobs_Glassdoor",
-    description=(
-        "Search for jobs on Glassdoor by multiple parameters. Return snapshot_id. "
-        "Use the llm_result_id to attach the snapshot to the LLM result object. "
-        "For country always use proper country codes (e.g., DE, FR, IT, AT etc.)."
-    ),
-)
+@tool(parse_docstring=True)
 def search_jobs_on_glassdoor(
     llm_result_id: int,
     location: str,
     keyword: str,
     country: str,
-):
+) -> str:
+    """Search Glassdoor jobs by role/skills keyword and geographic location.
+
+    Use the llm_result_id to attach the snapshot to the LLM result object.
+
+    Args:
+        llm_result_id: ID of the LLMResult record tracking this search.
+        location: City, state, or country ONLY (e.g., "Uyo, Nigeria", "Remote").
+        keyword: Job title, role, or skills ONLY (e.g., "frontend developer"). Never put a city or country name here.
+        country: 2-letter ISO country code (e.g., "NG", "US", "GB", "DE", "FR").
+    """
+
     url = "https://api.brightdata.com/datasets/v3/trigger"
 
     headers = {
-        "Authorization": f"Bearer {os.getenv('BRIGHT_API_KEY')}",
+        "Authorization": f"Bearer {_get_brightdata_key()}",
         "Content-Type": "application/json",
     }
 
@@ -200,10 +207,45 @@ def set_results_title(llm_result_id: int, title: str) -> str:
     return "Success"
 
 
+def _is_truthy(val: str | None) -> bool:
+    return (val or "").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def get_llm():
+    """Return the configured chat model, gating local Ollama behind USE_LOACL_OLLAMA."""
+    use_local_ollama = _is_truthy(os.getenv("USE_LOCAL_OLLAMA", "false"))
+    provider = os.getenv("LLM_PROVIDER", "gemini").strip().lower()
+
+    gemini_llm = ChatGoogleGenerativeAI(
+        model=os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite"),
+        temperature=0,
+    )
+
+    if not use_local_ollama:
+        # personal local ollama is disabled: always use gemini so shared/cloned setups stay clean
+        return gemini_llm
+
+    ollama_llm = ChatOllama(
+        model=os.getenv("OLLAMA_MODEL", "qwen2.5:3b"),
+        temperature=0,
+        num_ctx=8192,
+    )
+
+    if provider == "ollama":
+        return ollama_llm
+    if provider == "gemini":
+        return gemini_llm
+    if provider == "auto":
+        return ollama_llm.with_fallbacks([gemini_llm])
+
+    raise ValueError(f"Unsupported LLM_PROVIDER: {provider}")
+
+
 def search_jobs_with_agent(llm_result_id: int, prompt: str) -> str:
     agent = create_agent(
         model="google_genai:gemini-3.5-flash-lite",
-        tools=[search_jobs_on_linkedin, search_jobs_on_glassdoor],
+        tools=[search_jobs_on_linkedin,
+               search_jobs_on_glassdoor, set_results_title],
     )
 
     response = agent.invoke({
@@ -211,16 +253,21 @@ def search_jobs_with_agent(llm_result_id: int, prompt: str) -> str:
             {
                 "role": "system",
                 "content": (
-                    "You are a helpful assistant for finding job listings via LinkedIn and Glassdoor based on user prompts. "
-                    "When providing the country code always use the code (e.g., DE< FR< IT> ES> US> UK> etc.)"
+                    "You are a precise job-search routing assistant. "
+                    "Split user prompts into 'keyword' (job title/role/skills, e.g. 'frontend developer') "
+                    "and 'location' (city/region/country, e.g. 'Uyo, Nigeria'). "
+                    "NEVER put a city or country name into 'keyword'. "
+                    "When providing country codes, always use standard ISO country codes. "
+                    "Call the job search tools and set the result title cleanly."
                 ),
             },
             {
                 "role": "user",
                 "content": (
-                    f"The id of the LLM result is: User request: {llm_result_id}. "
-                    f"Always use the tool for setting the title for the givven result ID first. "
-                    f"Always pass the result ID when calling tools. User request{prompt}"
+                    f"The id of the LLM result is {llm_result_id}. "
+                    f"User request: {prompt}\n"
+                    "Extract role into keyword and place into location, call the search tools, "
+                    "and call set_results_title with a concise search title."
                 ),
             },
         ]
@@ -231,11 +278,15 @@ def search_jobs_with_agent(llm_result_id: int, prompt: str) -> str:
     return _extract_text_content(raw_content)
 
 
+def _get_brightdata_key() -> str | None:
+    return os.getenv("BRIGHTDATA_API_KEY") or os.getenv("BRIGHT_API_KEY")
+
+
 def is_ready(snapshot_id: str) -> bool:
     url = f"https://api.brightdata.com/datasets/v3/progress/{snapshot_id}"
 
     headers = {
-        "Authorization": f"Bearer {os.getenv('BRIGHT_API_KEY')}",
+        "Authorization": f"Bearer {_get_brightdata_key()}",
         "Content-Type": "application/json",
     }
 
@@ -246,7 +297,7 @@ def get_data(snapshot_id: str) -> dict:
     url = f"https://api.brightdata.com/datasets/v3/snapshot/{snapshot_id}?format=json"
 
     headers = {
-        "Authorization": f"Bearer {os.getenv('BRIGHT_API_KEY')}",
+        "Authorization": f"Bearer {_get_brightdata_key()}",
         "Content-Type": "application/json",
     }
 
